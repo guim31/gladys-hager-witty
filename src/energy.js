@@ -34,6 +34,10 @@ export function nextCounter(counter, session, timeValid = true) {
   if (!counter) {
     return { totalWh: 0, sessionKey: key, sessionWh: energy, staleWh: null };
   }
+  if (keyed && counter.sessionKey === 'none' && energy >= counter.sessionWh) {
+    // The clock was just set during a session: same session, now keyed.
+    return { ...counter, sessionKey: key, sessionWh: energy, staleWh: null };
+  }
   const newSession = keyed ? key !== counter.sessionKey : energy < counter.sessionWh;
   if (newSession) {
     // A new start time read before the energy register was reset still

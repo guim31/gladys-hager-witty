@@ -305,3 +305,6 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
   fond ; widgets et actions de scène (20 s) l'attendent.
 - Deux délais dépassés de suite ferment la connexion (lien à moitié ouvert) ; un bloc refusé
   (exception 2/3) est redemandé au bout d'une heure.
+- Le SDK émet `connected` **à chaque reconnexion** à Gladys : même configuration → `hub.resync()`
+  (republication), jamais `start()`, qui fermerait la liaison Modbus. `lastConnectionStatus` n'est
+  retenu qu'une fois le statut accepté par Gladys.

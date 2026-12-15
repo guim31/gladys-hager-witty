@@ -427,3 +427,15 @@ test('Gladys unreachable: the wallbox is still read, so its Modbus link never id
   await world.hub.cycle({ force: true });
   assert.equal(reads(), before + 1);
 });
+
+test('Gladys reconnects: same Modbus link, device and status sent again', async (t) => {
+  const world = await createWorld({ scenario: 'charging' });
+  t.after(() => world.stop());
+  const published = () => world.fake.requests.filter((r) => r.path === '/discovered_device').length;
+  const before = published();
+  await world.gladys.disconnect();
+  await world.gladys.connect();
+  await waitFor(() => published() > before, 'device published again');
+  assert.equal(world.witty.connections, 1, 'the link to the wallbox was kept');
+  assert.deepEqual(world.fake.connectionStatus, { connected: true });
+});

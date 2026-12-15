@@ -50,7 +50,15 @@ export function registerHandlers(gladys, options = {}) {
   }
 
   gladys.on('connected', async () => {
-    await start(await gladys.getConfig());
+    const raw = await gladys.getConfig();
+    // The SDK says "connected" again after every reconnection to Gladys.
+    // Same configuration: keep the Modbus link (closing it makes the wallbox
+    // apply its fallback values) and only send everything again.
+    if (hub.client && JSON.stringify(normalizeConfig(raw)) === JSON.stringify(hub.config)) {
+      await hub.resync();
+      return;
+    }
+    await start(raw);
   });
 
   gladys.onConfigUpdated(async (newConfig) => {

@@ -439,10 +439,24 @@ export class WallboxHub {
     if (key === this.lastConnectionStatus) {
       return;
     }
-    this.lastConnectionStatus = key;
-    await this.gladys
-      .setConnectionStatus(connected, message)
-      .catch((err) => logger.debug(`Connection status not sent: ${err.message}`));
+    try {
+      await this.gladys.setConnectionStatus(connected, message);
+      // Remembered once Gladys took it: a status lost while Gladys was
+      // unreachable is sent again by the next read.
+      this.lastConnectionStatus = key;
+    } catch (err) {
+      logger.debug(`Connection status not sent: ${err.message}`);
+    }
+  }
+
+  /** Gladys is back after a disconnection: send everything again, same link. */
+  async resync() {
+    this.lastConnectionStatus = null;
+    await this.publishDevice().catch((err) =>
+      logger.error(`Publishing the device failed: ${err.message}`),
+    );
+    await this.cycle({ force: true });
+    this.gladys.requestWidgetRefresh(WIDGET_KEY);
   }
 
   failureMessage(err) {

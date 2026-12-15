@@ -32,6 +32,13 @@ test('each session counts once; a new one is a new start time or a lower energy'
   assert.equal(indexKwh(c), 6.6);
 });
 
+test('the clock set during a session keeps it the same session', () => {
+  let c = nextCounter(null, { start: 0, energyWh: 3000 }, false);
+  c = nextCounter(c, { start: 500, energyWh: 3000 }, true);
+  c = nextCounter(c, { start: 500, energyWh: 4000 }, true);
+  assert.equal(indexKwh(c), 4);
+});
+
 test('a new start time read before the energy reset counts the session once', () => {
   let c = nextCounter(null, { start: 100, energyWh: 5000 });
   c = nextCounter(c, { start: 200, energyWh: 5000 }); // new start, energy not reset yet
