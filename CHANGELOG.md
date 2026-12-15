@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
 ### Added
 
 - Hager witty Plus wallbox over local Modbus TCP (Hager's register table v1.0.1): one Gladys device
@@ -23,3 +25,6 @@ the notes of the version's GitHub Release.
 - A dashboard widget with live tiles, the wallbox status and allow/block, current and phase
   buttons, each group hideable.
 - Texts and documentation in English, French, German and Spanish.
+
+[Unreleased]: https://github.com/guim31/gladys-hager-witty/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/guim31/gladys-hager-witty/releases/tag/v1.0.0
