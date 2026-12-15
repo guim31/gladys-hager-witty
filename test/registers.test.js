@@ -24,6 +24,7 @@ import {
   statusFamily,
   string,
   uint16,
+  sessionEnergy,
   uint64,
 } from '../src/witty/registers.js';
 
@@ -36,6 +37,7 @@ test('the CP state: two ASCII characters, or the index of the guide list', () =>
   assert.equal(cpState(0x6332), 'C2', 'lower case accepted');
   assert.equal(cpState(5), 'C2', 'index 5 of A1 A2 B1 B2 C1 C2...');
   assert.equal(cpState(0x5a5a), null);
+  assert.equal(cpState(0), null, 'an empty register is no state, not A1');
 });
 
 test('signed values, invalid markers, 32 and 64 bits', () => {
@@ -47,6 +49,8 @@ test('signed values, invalid markers, 32 and 64 bits', () => {
   assert.equal(int32(0x7fff, 0xffff), null);
   assert.equal(int32(0xffff, 0xfffe), -2);
   assert.equal(uint64([0, 0, 0x6941, 0x9df0]), 0x69419df0);
+  assert.equal(sessionEnergy(0xffffffff), null);
+  assert.equal(sessionEnergy(21480), 21480);
 });
 
 test('strings, firmware and MAC address', () => {

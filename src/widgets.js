@@ -13,7 +13,13 @@ import { FEATURE, wallboxIds } from './devices.js';
 import { ActionFailure } from './errors.js';
 import { FAMILY_LABELS, MESSAGES, OPTION_LABELS, WIDGET_TEXT, statusLabel } from './i18n.js';
 import { WIDGET_KEY } from './hub.js';
-import { MIN_CURRENT, hardwareMaxCurrent, isPlugged, readings } from './witty/model.js';
+import {
+  MAX_CURRENT,
+  MIN_CURRENT,
+  hardwareMaxCurrent,
+  isPlugged,
+  readings,
+} from './witty/model.js';
 import { statusFamily } from './witty/registers.js';
 
 export { WIDGET_KEY };
@@ -28,7 +34,11 @@ export const WIDGET_ACTION = {
 };
 
 /** Widget settings (manifest `widgets[].settings`) and their defaults. */
-export const WIDGET_SETTINGS_DEFAULTS = { show_controls: true, show_phases: true };
+export const WIDGET_SETTINGS_DEFAULTS = {
+  show_access: true,
+  show_current: true,
+  show_phases: true,
+};
 
 const FAMILY_COLORS = {
   idle: WIDGET_COLORS.NEUTRAL,
@@ -109,26 +119,27 @@ export function buildWallboxContent({ gladys, wallbox, id, language, settings = 
   }
   components.push({ type: 'status', items });
 
-  if (setting(settings, 'show_controls')) {
-    if (r.available !== null) {
-      components.push(
-        r.available
-          ? {
-              type: 'button',
-              label: text.block,
-              icon: 'pause-circle',
-              style: 'secondary',
-              action: { key: WIDGET_ACTION.BLOCK },
-            }
-          : {
-              type: 'button',
-              label: text.allow,
-              icon: 'play-circle',
-              style: 'secondary',
-              action: { key: WIDGET_ACTION.ALLOW },
-            },
-      );
-    }
+  if (setting(settings, 'show_access') && r.available !== null) {
+    components.push(
+      r.available
+        ? {
+            type: 'button',
+            label: text.block,
+            icon: 'pause-circle',
+            style: 'secondary',
+            // Locks the whole wallbox, and stops a charge in progress.
+            action: { key: WIDGET_ACTION.BLOCK, confirm: true },
+          }
+        : {
+            type: 'button',
+            label: text.allow,
+            icon: 'play-circle',
+            style: 'secondary',
+            action: { key: WIDGET_ACTION.ALLOW },
+          },
+    );
+  }
+  if (setting(settings, 'show_current')) {
     components.push({
       type: 'button',
       label: text.setCurrent,
@@ -188,6 +199,10 @@ export function createWidget(hub) {
         const message = hub.config && hub.config.host ? MESSAGES.notReady : MESSAGES.notConfigured;
         return messageContent(pick(message, language));
       }
+      if (!hub.isCreated(id)) {
+        // The tiles would stay empty: the features do not exist in Gladys yet.
+        return messageContent(pick(MESSAGES.addDevice, language));
+      }
       return buildWallboxContent({
         gladys: hub.gladys,
         wallbox: hub.wallbox,
@@ -210,7 +225,7 @@ export function createWidget(hub) {
         case WIDGET_ACTION.SET_CURRENT:
           // A core older than 5.2.0 drops the form and sends no values.
           if (values?.amps === undefined) {
-            throw new ActionFailure(MESSAGES.currentOutOfRange(MIN_CURRENT, 32));
+            throw new ActionFailure(MESSAGES.currentOutOfRange(MIN_CURRENT, MAX_CURRENT));
           }
           return hub.setMaxCurrent(undefined, values.amps);
         default:

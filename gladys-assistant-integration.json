@@ -428,13 +428,25 @@
       "action_timeout_seconds": 20,
       "settings": [
         {
-          "key": "show_controls",
+          "key": "show_access",
           "type": "boolean",
           "label": {
-            "en": "Show the allow/block and current buttons",
-            "fr": "Afficher les boutons autoriser/bloquer et courant",
-            "de": "Tasten Erlauben/Sperren und Strom anzeigen",
-            "es": "Mostrar los botones permitir/bloquear y corriente"
+            "en": "Show the allow/block button",
+            "fr": "Afficher le bouton autoriser/bloquer",
+            "de": "Taste Erlauben/Sperren anzeigen",
+            "es": "Mostrar el botón permitir/bloquear"
+          },
+          "required": false,
+          "default": true
+        },
+        {
+          "key": "show_current",
+          "type": "boolean",
+          "label": {
+            "en": "Show the current button",
+            "fr": "Afficher le bouton du courant",
+            "de": "Stromtaste anzeigen",
+            "es": "Mostrar el botón de corriente"
           },
           "required": false,
           "default": true

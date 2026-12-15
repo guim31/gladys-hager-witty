@@ -10,15 +10,17 @@
 //
 //   CP / status             connector      charging state
 //   A1, A2                  AVAILABLE      IDLE           (UNAVAILABLE when locked)
-//   B1, waiting (0x02xx)    OCCUPIED       EV_CONNECTED   (OCPP Preparing)
-//   B1, C1, D1              OCCUPIED       PAUSED_BY_CHARGER (SuspendedEVSE)
+//   B/C1/D1, paused 0x04xx  OCCUPIED       PAUSED_BY_CHARGER (SuspendedEVSE)
+//   B, unplug me (0x0202)   OCCUPIED       IDLE           (session over)
 //   B2                      OCCUPIED       PAUSED_BY_VEHICLE (SuspendedEV)
+//   B1, waiting (0x02xx)    OCCUPIED       EV_CONNECTED   (OCPP Preparing)
+//   B1, C1, D1 otherwise    OCCUPIED       PAUSED_BY_CHARGER
 //   C2, D2                  OCCUPIED       CHARGING
 //   E, F                    UNAVAILABLE    IDLE
 //   status 0xF0000000+      FAULTED        IDLE
 // -----------------------------------------------------------------------------
 
-import { SESSION_STATE, statusFamily } from './registers.js';
+import { SESSION_STATE, STATUS, statusFamily } from './registers.js';
 
 /** Gladys CHARGING_STATION_CONNECTOR_STATUS (server/utils/constants.js, 5.2). */
 export const CONNECTOR_STATUS = {
@@ -93,16 +95,23 @@ export function chargingState(snapshot) {
   if (isCharging(cp)) {
     return CHARGING_STATE.CHARGING;
   }
+  if (!isPlugged(cp)) {
+    return CHARGING_STATE.IDLE;
+  }
+  const family = statusFamily(snapshot.status);
+  if (snapshot.status === STATUS.WAIT_EV_UNPLUG) {
+    return CHARGING_STATE.IDLE; // the session is over, the cable still in
+  }
+  if (family === 'paused' || family === 'error') {
+    return CHARGING_STATE.PAUSED_BY_CHARGER; // solar, tariff, load shedding...
+  }
   if (cp === 'B2') {
     return CHARGING_STATE.PAUSED_BY_VEHICLE;
   }
-  if (cp === 'B1' && statusFamily(snapshot.status) === 'waiting') {
+  if (family === 'waiting') {
     return CHARGING_STATE.EV_CONNECTED;
   }
-  if (isPlugged(cp)) {
-    return CHARGING_STATE.PAUSED_BY_CHARGER;
-  }
-  return CHARGING_STATE.IDLE;
+  return CHARGING_STATE.PAUSED_BY_CHARGER;
 }
 
 /**
@@ -148,7 +157,7 @@ export function readings(snapshot) {
     phasePower: measures.power,
     current: measures.current,
     voltage: measures.voltage,
-    sessionKwh: session ? round(session.energyWh / 1000, 3) : null,
+    sessionKwh: session && session.energyWh !== null ? round(session.energyWh / 1000, 3) : null,
     maxCurrent: controls?.maxCurrent ?? null,
     available: controls?.available ?? null,
     phaseMode: controls?.onePhase === 1 ? 'one' : controls?.onePhase === 0 ? 'three' : null,

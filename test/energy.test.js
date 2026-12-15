@@ -11,6 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createEnergyStore, indexKwh, nextCounter } from '../src/energy.js';
 import { FEATURE } from '../src/devices.js';
+import { REG } from '../src/witty/registers.js';
+import { SCENARIOS } from './helpers/fakeWitty.js';
 import { createWorld, lastState } from './helpers/world.js';
 
 const silent = { warn: () => {} };
@@ -24,10 +26,28 @@ test('each session counts once; a new one is a new start time or a lower energy'
   assert.equal(indexKwh(c), 4);
   c = nextCounter(c, { start: 200, energyWh: 500 }); // next session
   assert.equal(indexKwh(c), 4.5);
-  c = nextCounter(c, { start: 0, energyWh: 100 }); // clock not set: the energy went down
+  c = nextCounter(c, { start: 0, energyWh: 100 }, false); // clock not set: the energy went down
   assert.equal(indexKwh(c), 4.6);
-  c = nextCounter(c, { start: 0, energyWh: 2100 });
+  c = nextCounter(c, { start: 0, energyWh: 2100 }, false);
   assert.equal(indexKwh(c), 6.6);
+});
+
+test('a new start time read before the energy reset counts the session once', () => {
+  let c = nextCounter(null, { start: 100, energyWh: 5000 });
+  c = nextCounter(c, { start: 200, energyWh: 5000 }); // new start, energy not reset yet
+  c = nextCounter(c, { start: 200, energyWh: 0 });
+  c = nextCounter(c, { start: 200, energyWh: 300 });
+  assert.equal(indexKwh(c), 5.3);
+});
+
+test('a session energy of 0xFFFFFFFF is no value: the index does not jump', async (t) => {
+  const world = await createWorld({ scenario: 'charging' });
+  t.after(() => world.stop());
+  world.witty.set(REG.SESSION_ENERGY, 0xffff);
+  world.witty.set(REG.SESSION_ENERGY + 1, 0xffff);
+  await world.hub.cycle({ force: true });
+  assert.equal(lastState(world, FEATURE.ENERGY_INDEX), 5.32);
+  assert.equal(lastState(world, FEATURE.SESSION_ENERGY), 5.32, 'last good value kept');
 });
 
 test('the index survives a restart, and a broken file starts over', async (t) => {
@@ -60,8 +80,13 @@ test('end to end: the index keeps growing over two sessions and a container rest
 
   world = await createWorld({ scenario: 'plugged', dataDir: dir, devices, create: false });
   t.after(() => world.stop());
+  // A new session: a new start time (low word of 0x5002-0x5005).
+  const newStart = () => world.witty.set(REG.SESSION_START + 3, 0x1234);
+  newStart();
   await world.fake.deviceCreated(devices[0]);
   assert.equal(lastState(world, FEATURE.ENERGY_INDEX), 21.48, 'new session at 0 Wh');
-  await world.moveTo('charging');
+  world.witty.load(SCENARIOS.charging);
+  newStart();
+  await world.hub.cycle({ force: true });
   assert.equal(lastState(world, FEATURE.ENERGY_INDEX), 26.8);
 });

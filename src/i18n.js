@@ -634,6 +634,12 @@ export const MESSAGES = {
     de: 'Die Wallbox hat noch nicht geantwortet: versuche es in ein paar Sekunden erneut.',
     es: 'El cargador aún no ha respondido: inténtelo de nuevo en unos segundos.',
   },
+  addDevice: {
+    en: 'Add the wallbox from the Discovery tab of the integration first.',
+    fr: 'Ajoutez d’abord la borne depuis l’onglet Découverte de l’intégration.',
+    de: 'Füge die Wallbox zuerst im Tab Entdecken der Integration hinzu.',
+    es: 'Añada primero el cargador desde la pestaña Descubrimiento de la integración.',
+  },
   unknownCharger: {
     en: 'This wallbox is not the one configured in the integration.',
     fr: 'Cette borne n’est pas celle configurée dans l’intégration.',

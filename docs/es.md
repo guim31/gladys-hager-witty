@@ -37,14 +37,16 @@ cargador. Luego añada el cargador desde la pestaña **Descubrimiento**.
 
 ## Actualización y enlace Modbus
 
-La integración lee el cargador cada 10 segundos por defecto (5 lecturas pequeñas de unos pocos
+La integración lee el cargador cada 10 segundos por defecto (4 lecturas pequeñas de unos pocos
 registros). La conexión Modbus **queda abierta** entre dos lecturas: el cargador aplica sus propios
 **valores de respaldo** (corriente, disponibilidad, fases, ajustados en la app Hager o por otro
 cliente Modbus) cuando el enlace se cae, y la guía de Hager no dice al cabo de cuánto tiempo un
 enlace silencioso cuenta como perdido. Por eso el intervalo más largo es de 30 segundos.
 
 Cuando la integración se detiene (reinicio de Gladys, actualización), el enlace se cae y el
-cargador aplica sus valores de respaldo hasta que la integración vuelve a conectarse.
+cargador aplica sus valores de respaldo hasta que la integración vuelve a conectarse. La
+integración no vuelve a escribir sus últimas órdenes al reconectarse: ajuste los valores de
+respaldo deseados en la app Hager, o repita la orden.
 
 ## El dispositivo cargador
 
@@ -67,7 +69,7 @@ cargador aplica sus valores de respaldo hasta que la integración vuelve a conec
 - **Carga permitida** es la «disponibilidad» del cargador: desactivarla bloquea todo el cargador
   (su pantalla se pone roja) hasta que se vuelva a activar.
 - **Corriente máxima** es la corriente que el cargador ofrece al coche, de 6 A hasta el límite de
-  su selector giratorio (16 o 32 A). El cargador la redondea a su resolución de 0,6 A.
+  su selector giratorio (16 o 32 A). La corriente del coche sigue entonces la señal PWM, en pasos de unos 0,6 A.
 - **Fases** solo funciona en un cargador cableado y configurado para la conmutación de fases. El
   cambio se aplica en el próximo inicio de carga.
 - Cada orden se vuelve a leer: Gladys muestra el valor que el cargador tiene realmente, y un error
@@ -87,8 +89,8 @@ calibrado.
 El widget **Hager witty** muestra la potencia, la energía de la sesión y la corriente máxima
 (mosaicos en directo), el estado del cargador, si hay un coche enchufado, si la carga está
 permitida y las fases. Sus botones: **Permitir** o **Bloquear**, **Corriente…** (un formulario pide
-la corriente máxima) y el cambio de fases. Dos ajustes ocultan los botones permitir/bloquear y
-corriente, o el botón de fases.
+la corriente máxima) y el cambio de fases. Tres ajustes ocultan el botón permitir/bloquear, el de
+corriente o el de fases. Bloquear pide una confirmación: detiene una carga en curso.
 
 ## Disparadores de escena
 

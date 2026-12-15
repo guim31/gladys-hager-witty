@@ -294,3 +294,14 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
   CHARGE_FINISHED (0x800) ou session RUNNING→ENDED, seulement si la session a chargé.
 - Le test réel s'est fait contre pymodbus (conteneur `gladys-test-witty`) chargé de la même table :
   aucune borne réelle n'a été lue.
+- La borne est **lue même quand Gladys est injoignable** (redémarrage, mise à jour) : une liaison
+  Modbus muette déclencherait les valeurs de repli. Seules les publications échouent (attrapées).
+- Index d'énergie : horloge réglée (0x3005) → une session = un horodatage de début, et une énergie
+  encore égale à celle de la session précédente compte 0 jusqu'à sa remise à zéro ; sans horloge →
+  nouvelle session quand l'énergie baisse. 0xFFFFFFFF et plus de 1000 kWh = pas de valeur.
+- Branchement = transition **A → B/C/D** seulement : E, F (borne verrouillée par « charge
+  autorisée » à 0, défaut) et un CP illisible ne disent rien du câble.
+- `onSetValue` doit répondre en 5 s : la relecture d'état après une commande d'appareil tourne en
+  fond ; widgets et actions de scène (20 s) l'attendent.
+- Deux délais dépassés de suite ferment la connexion (lien à moitié ouvert) ; un bloc refusé
+  (exception 2/3) est redemandé au bout d'une heure.

@@ -6,7 +6,7 @@
 // 32- and 64-bit values.
 //
 // The reads only cover documented addresses, in small blocks: a register the
-// guide does not list (0x3014-0x301D, 0x3024...) may answer "illegal data
+// guide does not list (0x3015-0x301D, 0x3024...) may answer "illegal data
 // address" and fail the whole read.
 // -----------------------------------------------------------------------------
 
@@ -61,6 +61,7 @@ export const SESSION_STATE = { NONE: 0, RUNNING: 1, ENDED: 2 };
 export const STATUS = {
   NO_ERROR: 0x00000000,
   IDLE: 0x00000100,
+  WAIT_EV_UNPLUG: 0x00000202,
   CHARGE_FINISHED: 0x00000800,
   UNKNOWN: 0xffffffff,
 };
@@ -147,7 +148,8 @@ export function cpState(word) {
   if (CP_STATES.includes(text)) {
     return text;
   }
-  if (word < CP_STATES.length) {
+  // 0 is no answer rather than "A1": only 1..9 are taken as an index.
+  if (word > 0 && word < CP_STATES.length) {
     return CP_STATES[word];
   }
   return null;
@@ -212,10 +214,18 @@ export function decodeStatus(w) {
   return uint32(w[0], w[1]);
 }
 
+/**
+ * The session energy, or null for 0xFFFFFFFF (no value) and anything beyond
+ * 1000 kWh: no session reaches it (22 kW for 45 hours), a garbled read could.
+ */
+export function sessionEnergy(wh) {
+  return wh === 0xffffffff || wh > 1_000_000 ? null : wh;
+}
+
 /** 0x5000-0x5014. */
 export function decodeSession(w) {
   return {
-    energyWh: uint32(w[0], w[1]),
+    energyWh: sessionEnergy(uint32(w[0], w[1])),
     start: uint64(w.slice(2, 6)),
     stop: uint64(w.slice(6, 10)),
     chargeSeconds: uint32(w[10], w[11]),

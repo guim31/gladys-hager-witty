@@ -30,6 +30,9 @@ export class WittyError extends Error {
   }
 }
 
+/** A refused block is asked again after an hour (a firmware update, a hiccup). */
+const RETRY_UNSUPPORTED_MS = 60 * 60 * 1000;
+
 /** A block the firmware does not serve ("illegal data address" or "value"). */
 const isUnsupported = (err) => err instanceof ModbusException && (err.code === 2 || err.code === 3);
 
@@ -54,17 +57,20 @@ export class WittyClient {
    * @param {number} options.unitId
    * @param {number} [options.timeoutMs]
    * @param {Function} [options.createSocket] test seam
+   * @param {() => number} [options.now]
    */
-  constructor({ host, port, unitId, timeoutMs = 3000, createSocket }) {
+  constructor({ host, port, unitId, timeoutMs = 3000, createSocket, now = () => Date.now() }) {
     this.unitId = unitId;
+    this.now = now;
     this.connection = new ModbusConnection({
       host,
       port,
       timeoutMs,
+      now,
       ...(createSocket ? { createSocket } : {}),
     });
-    /** Blocks the firmware refused once: not asked again. */
-    this.unsupported = new Set();
+    /** Block → when the firmware refused it: not asked again for an hour. */
+    this.unsupported = new Map();
   }
 
   get label() {
@@ -78,14 +84,17 @@ export class WittyClient {
 
   /** A block that may be missing on some firmware: null when refused. */
   async readOptional(name) {
-    if (this.unsupported.has(name)) {
+    const refusedAt = this.unsupported.get(name);
+    if (refusedAt !== undefined && this.now() - refusedAt < RETRY_UNSUPPORTED_MS) {
       return null;
     }
     try {
-      return await this.readBlock(name);
+      const words = await this.readBlock(name);
+      this.unsupported.delete(name);
+      return words;
     } catch (err) {
       if (isUnsupported(err)) {
-        this.unsupported.add(name);
+        this.unsupported.set(name, this.now());
         return null;
       }
       throw err;

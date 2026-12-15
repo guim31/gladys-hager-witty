@@ -45,7 +45,7 @@ The full documentation is in [docs/en.md](docs/en.md) (also in [French](docs/fr.
 
 ## How it works
 
-- The integration reads 5 small blocks of holding registers every 10 seconds (15 or 30 s
+- The integration reads 4 small blocks of holding registers every 10 seconds (15 or 30 s
   configurable), over **one Modbus TCP connection that stays open**: the wallbox applies its
   fallback values (current, availability, phases) when the link drops.
 - The device is keyed on the serial number of the wallbox (its MAC address on a firmware that gives

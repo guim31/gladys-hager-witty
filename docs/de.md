@@ -38,7 +38,7 @@ die Firmware der Wallbox. Füge die Wallbox dann im Tab **Entdecken** hinzu.
 
 ## Aktualisierung und Modbus-Verbindung
 
-Die Integration liest die Wallbox standardmäßig alle 10 Sekunden (5 kleine Abfragen weniger
+Die Integration liest die Wallbox standardmäßig alle 10 Sekunden (4 kleine Abfragen weniger
 Register). Die Modbus-Verbindung **bleibt offen** zwischen zwei Abfragen: Die Wallbox wendet ihre
 eigenen **Ersatzwerte** an (Strom, Verfügbarkeit, Phasen, in der Hager App oder von einem anderen
 Modbus-Client eingestellt), wenn die Verbindung abbricht, und die Anleitung von Hager sagt nicht,
@@ -46,7 +46,9 @@ nach welcher Zeit eine stille Verbindung als verloren gilt. Deshalb ist das län
 Sekunden.
 
 Wenn die Integration stoppt (Neustart von Gladys, Update), bricht die Verbindung ab und die Wallbox
-wendet ihre Ersatzwerte an, bis die Integration sich wieder verbindet.
+wendet ihre Ersatzwerte an, bis die Integration sich wieder verbindet. Die Integration schreibt
+deine letzten Befehle beim Wiederverbinden nicht erneut: Stelle die gewünschten Ersatzwerte in der
+Hager App ein oder führe den Befehl erneut aus.
 
 ## Das Wallbox-Gerät
 
@@ -69,7 +71,7 @@ wendet ihre Ersatzwerte an, bis die Integration sich wieder verbindet.
 - **Laden erlaubt** ist die „Verfügbarkeit“ der Wallbox: Ausschalten sperrt die ganze Wallbox
   (ihre Anzeige wird rot), bis sie wieder eingeschaltet wird.
 - **Maximaler Ladestrom** ist der Strom, den die Wallbox dem Auto anbietet, von 6 A bis zum Limit
-  ihres Drehschalters (16 oder 32 A). Die Wallbox rundet ihn auf ihre Auflösung von 0,6 A.
+  ihres Drehschalters (16 oder 32 A). Der Strom des Autos folgt dann dem PWM-Signal in Schritten von etwa 0,6 A.
 - **Phasen** funktioniert nur bei einer Wallbox, die für die Phasenumschaltung verkabelt und
   eingerichtet ist. Die Änderung gilt ab dem nächsten Ladebeginn.
 - Jeder Befehl wird zurückgelesen: Gladys zeigt den Wert, den die Wallbox wirklich hat, und einen
@@ -89,8 +91,9 @@ kein geeichter Zähler.
 Das Widget **Hager witty** zeigt die Leistung, die Energie der Sitzung und den maximalen Ladestrom
 (Live-Kacheln), den Status der Wallbox, ob ein Auto angesteckt ist, ob Laden erlaubt ist und die
 Phasen. Seine Tasten: **Erlauben** oder **Sperren**, **Strom…** (ein Formular fragt den maximalen
-Ladestrom ab) und der Phasenwechsel. Zwei Einstellungen blenden die Tasten Erlauben/Sperren und
-Strom oder die Phasentaste aus.
+Ladestrom ab) und der Phasenwechsel. Drei Einstellungen blenden die Taste Erlauben/Sperren, die
+Stromtaste oder die Phasentaste aus. Sperren fragt nach einer Bestätigung: Es stoppt ein laufendes
+Laden.
 
 ## Szenen-Auslöser
 

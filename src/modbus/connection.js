@@ -76,6 +76,7 @@ export class ModbusConnection {
     this.connectFailures = 0;
     this.retryAt = 0;
     this.lastConnectError = null;
+    this.timeouts = 0;
   }
 
   get label() {
@@ -190,6 +191,13 @@ export class ModbusConnection {
       const transactionId = this.transactionId;
       const timer = setTimeout(() => {
         this.pending = null;
+        // Two silent answers in a row: the link may be half open (a cable
+        // pulled, no RST). Start over on a fresh connection.
+        this.timeouts += 1;
+        if (this.timeouts >= 2) {
+          this.timeouts = 0;
+          this.onClose();
+        }
         reject(
           new ModbusConnectionError(
             `No answer from ${this.label} (unit ${unitId}) within ${this.timeoutMs} ms`,
@@ -202,6 +210,7 @@ export class ModbusConnection {
         resolve: (response) => {
           clearTimeout(timer);
           this.pending = null;
+          this.timeouts = 0;
           resolve(response);
         },
         reject: (err) => {

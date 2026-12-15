@@ -180,6 +180,8 @@ test('a wallbox that stops answering: offline once, one warning, one line on rec
 
   world.witty.silent = false;
   world.witty.dropConnections();
+  // The wallbox takes one client: let it see the old link closed.
+  await waitFor(() => world.witty.sockets.size === 0, 'the old link closed');
   await world.hub.cycle({ force: true });
   assert.equal(lastState(world, FEATURE.ONLINE), 1);
   assert.deepEqual(world.fake.connectionStatus, { connected: true });
@@ -238,7 +240,8 @@ test('maximum current from Gladys: written in tenths of an ampere, read back', a
   const ack = await world.fake.setValue(world.device, feature, 13);
   assert.equal(ack.success, true);
   assert.equal(world.witty.get(REG.MAX_CURRENT), 130);
-  assert.equal(lastState(world, FEATURE.MAX_CURRENT), 13);
+  // The ack does not wait for the refresh (5 s budget of the core).
+  await waitFor(() => lastState(world, FEATURE.MAX_CURRENT) === 13, 'the read-back state');
 
   const refused = await world.fake.setValue(world.device, feature, 40);
   assert.equal(refused.success, false);
@@ -251,7 +254,7 @@ test('charging allowed / blocked: the EVCS availability register', async (t) => 
   const feature = featureOf(world.device, FEATURE.CHARGE_ON);
   await world.fake.setValue(world.device, feature, 0);
   assert.equal(world.witty.get(REG.AVAILABILITY), 0);
-  assert.equal(lastState(world, FEATURE.CHARGE_ON), 0);
+  await waitFor(() => lastState(world, FEATURE.CHARGE_ON) === 0, 'blocked');
   assert.equal(lastState(world, FEATURE.CONNECTOR_STATUS), CONNECTOR_STATUS.UNAVAILABLE);
   await world.fake.setValue(world.device, feature, 1);
   assert.equal(world.witty.get(REG.AVAILABILITY), 1);
@@ -262,7 +265,7 @@ test('phases from the device select and from the scene action', async (t) => {
   t.after(() => world.stop());
   await world.fake.setValue(world.device, featureOf(world.device, FEATURE.PHASE_MODE), 'one');
   assert.equal(world.witty.get(REG.ONE_PHASE), 1);
-  assert.equal(lastState(world, FEATURE.PHASE_MODE), 'one');
+  await waitFor(() => lastState(world, FEATURE.PHASE_MODE) === 'one', 'one phase');
 
   const ack = await world.fake.sceneAction('set_phases', { phases: 'three' });
   assert.equal(ack.success, true);
@@ -310,7 +313,7 @@ test('no event at startup, whatever the wallbox is doing', async (t) => {
 test('a whole session: plugged, charge started once, charge finished once', async (t) => {
   const world = await createWorld({ scenario: 'idle' });
   t.after(() => world.stop());
-  const lines = captureLogs(t, 'info');
+  const lines = captureLogs(t, 'debug');
   await world.moveTo('plugged');
   await world.moveTo('charging');
   // A pause (B2) and a resume do not start the charge again.
@@ -330,7 +333,7 @@ test('a whole session: plugged, charge started once, charge finished once', asyn
       data: { device, charger: 'Hager witty Plus', energy_kwh: 21.48, duration_minutes: 117 },
     },
   ]);
-  assert.equal(lines.filter((l) => /charge finished/.test(l)).length, 1);
+  assert.equal(lines.filter((l) => /charge_finished/.test(l)).length, 1);
 });
 
 test('a session ended by unplugging, without the "finished" status, fires once', async (t) => {
@@ -383,4 +386,44 @@ test('a configuration change reconnects to the new address', async (t) => {
   await world.fake.configUpdated({ host: world.witty.host, port: world.witty.port });
   await waitFor(() => world.fake.connectionStatus.connected, 'reconnected');
   assert.equal(world.witty.sockets.size, 1, 'the old link was closed');
+});
+
+test('a blocked wallbox (CP F) unlocked again is no new car: no plug, no start', async (t) => {
+  const world = await createWorld({ scenario: 'idle' });
+  t.after(() => world.stop());
+  await world.moveTo('plugged');
+  await world.moveTo('charging');
+  world.witty.set(REG.CP_STATE, 0x4600); // F: locked by "charging allowed" off
+  await world.hub.cycle({ force: true });
+  world.witty.set(REG.CP_STATE, 0); // unreadable
+  await world.hub.cycle({ force: true });
+  await world.moveTo('charging');
+  assert.deepEqual(
+    world.fake.sceneEvents.map((e) => e.key),
+    [SCENE_TRIGGER.VEHICLE_PLUGGED, SCENE_TRIGGER.CHARGE_STARTED],
+  );
+});
+
+test('without session registers, F then A after a charge is one "charge finished"', async (t) => {
+  const world = await createWorld({ scenario: 'oldFirmware' });
+  t.after(() => world.stop());
+  world.witty.set(REG.CP_STATE, 0x4600);
+  await world.hub.cycle({ force: true });
+  assert.deepEqual(world.fake.sceneEvents, [], 'B/C -> F is not an unplug');
+  world.witty.set(REG.CP_STATE, 0x4131);
+  await world.hub.cycle({ force: true });
+  assert.deepEqual(
+    world.fake.sceneEvents.map((e) => e.key),
+    [SCENE_TRIGGER.CHARGE_FINISHED],
+  );
+});
+
+test('Gladys unreachable: the wallbox is still read, so its Modbus link never idles', async (t) => {
+  const world = await createWorld({ scenario: 'charging' });
+  t.after(() => world.stop());
+  const reads = () => world.witty.requests.filter((r) => r.address === REG.TIME_VALID).length;
+  const before = reads();
+  Object.defineProperty(world.gladys, 'connected', { value: false, configurable: true });
+  await world.hub.cycle({ force: true });
+  assert.equal(reads(), before + 1);
 });

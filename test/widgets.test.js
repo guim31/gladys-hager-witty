@@ -39,7 +39,16 @@ test('the buttons follow the state and the settings hide them', async (t) => {
   const keys = (content) =>
     content.components.filter((c) => c.type === 'button').map((c) => c.action.key);
   assert.deepEqual(keys(await get(world)), ['block', 'set_current', 'one_phase']);
-  assert.deepEqual(keys(await get(world, { settings: { show_controls: false } })), ['one_phase']);
+  assert.deepEqual(
+    keys(await get(world, { settings: { show_access: false, show_current: false } })),
+    ['one_phase'],
+  );
+  assert.deepEqual(keys(await get(world, { settings: { show_current: false } })), [
+    'block',
+    'one_phase',
+  ]);
+  const blockButton = (await get(world)).components.find((c) => c.action?.key === 'block');
+  assert.equal(blockButton.action.confirm, true, 'blocking stops a charge: confirmed first');
   assert.deepEqual(keys(await get(world, { settings: { show_phases: false } })), [
     'block',
     'set_current',
@@ -91,4 +100,14 @@ test('offline, then never configured: a status or a message, never an error', as
   const ack = await empty.fake.widgetAction('wallbox', 'allow');
   assert.equal(ack.success, false);
   assert.ok(ack.error.fr);
+});
+
+test('a wallbox not added to Gladys yet: a message instead of empty tiles', async (t) => {
+  const world = await createWorld({ scenario: 'charging', create: false });
+  t.after(() => world.stop());
+  const content = await get(world, { language: 'fr' });
+  assert.equal(
+    content.components[0].text,
+    'Ajoutez d’abord la borne depuis l’onglet Découverte de l’intégration.',
+  );
 });

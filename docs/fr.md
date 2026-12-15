@@ -37,14 +37,16 @@ et le micrologiciel de la borne. Ajoutez ensuite la borne depuis l'onglet **Déc
 
 ## Rafraîchissement et liaison Modbus
 
-L'intégration lit la borne toutes les 10 secondes par défaut (5 petites lectures de quelques
+L'intégration lit la borne toutes les 10 secondes par défaut (4 petites lectures de quelques
 registres). La connexion Modbus **reste ouverte** entre deux lectures : la borne applique ses
 propres **valeurs de repli** (courant, disponibilité, phases, réglées dans l'appli Hager ou par un
 autre client Modbus) quand la liaison tombe, et le guide de Hager ne dit pas au bout de combien de
 temps une liaison silencieuse compte comme perdue. D'où un intervalle de 30 secondes au plus.
 
 Quand l'intégration s'arrête (redémarrage de Gladys, mise à jour), la liaison tombe et la borne
-applique ses valeurs de repli jusqu'à la reconnexion.
+applique ses valeurs de repli jusqu'à la reconnexion. L'intégration ne réécrit pas vos dernières
+commandes à la reconnexion : réglez les valeurs de repli voulues dans l'appli Hager, ou relancez la
+commande.
 
 ## L'appareil borne
 
@@ -67,7 +69,7 @@ applique ses valeurs de repli jusqu'à la reconnexion.
 - **Charge autorisée** est la « disponibilité » de la borne : la couper verrouille toute la borne
   (son écran passe au rouge) jusqu'à ce qu'elle soit rétablie.
 - **Courant maximal** est le courant que la borne propose à la voiture, de 6 A jusqu'à la limite
-  de sa roue codeuse (16 ou 32 A). La borne l'arrondit à sa résolution de 0,6 A.
+  de sa roue codeuse (16 ou 32 A). Le courant de la voiture suit alors le signal PWM, par pas d'environ 0,6 A.
 - **Phases** ne marche que sur une borne câblée et réglée pour la commutation de phases. Le
   changement s'applique à la prochaine reprise de charge.
 - Chaque commande est relue : Gladys montre la valeur que la borne tient vraiment, et une erreur
@@ -87,8 +89,8 @@ compteur étalonné.
 Le widget **Hager witty** affiche la puissance, l'énergie de la session et le courant maximal
 (tuiles en direct), l'état de la borne, si une voiture est branchée, si la charge est autorisée et
 les phases. Ses boutons : **Autoriser** ou **Bloquer**, **Courant…** (un formulaire demande le
-courant maximal) et le passage mono/tri. Deux réglages masquent les boutons autoriser/bloquer et
-courant, ou le bouton des phases.
+courant maximal) et le passage mono/tri. Trois réglages masquent le bouton autoriser/bloquer, celui du
+courant ou celui des phases. Bloquer demande une confirmation : cela arrête une charge en cours.
 
 ## Déclencheurs de scène
 

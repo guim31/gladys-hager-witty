@@ -36,14 +36,16 @@ firmware of the wallbox. Then add the wallbox from the **Discovery** tab.
 
 ## Refresh and Modbus link
 
-The integration reads the wallbox every 10 seconds by default (5 small reads of a few registers).
+The integration reads the wallbox every 10 seconds by default (4 small reads of a few registers).
 The Modbus connection **stays open** between two reads: the wallbox applies its own **fallback
 values** (current, availability, phases, set in the Hager app or by another Modbus client) when the
 link drops, and Hager's guide does not say after how long a silent link counts as lost. That is
 why the slowest interval is 30 seconds.
 
 When the integration stops (Gladys restart, update), the link drops and the wallbox applies its
-fallback values until the integration connects again.
+fallback values until the integration connects again. The integration does not write your last
+commands again on reconnection: set the fallback values you want in the Hager app, or run the
+command again.
 
 ## The wallbox device
 
@@ -66,7 +68,7 @@ fallback values until the integration connects again.
 - **Charging allowed** is the wallbox's "EVCS availability": turning it off locks the whole wallbox
   (its display turns red) until it is turned on again.
 - **Maximum current** is the current the wallbox offers the car, from 6 A to the limit of its
-  coding wheel (16 or 32 A). The wallbox rounds it to its 0.6 A resolution.
+  coding wheel (16 or 32 A). The car's current then follows the PWM signal, by steps of about 0.6 A.
 - **Phases** only works on a wallbox wired and set up for phase switching. The change applies at
   the next charge start.
 - Every command is read back: Gladys shows the value the wallbox really holds, and an error when
@@ -85,7 +87,8 @@ stopped is not counted: this index is not a calibrated meter.
 The **Hager witty** widget shows the power, the session energy and the maximum current (live
 tiles), the wallbox status, whether a car is plugged in, whether charging is allowed and the phases.
 Its buttons: **Allow** or **Block**, **Current…** (a form asks for the maximum current) and the
-phase switch. Two settings hide the allow/block and current buttons, or the phase button.
+phase switch. Three settings hide the allow/block button, the current button or the phase button. Block asks
+for a confirmation: it stops a charge in progress.
 
 ## Scene triggers
 

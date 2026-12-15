@@ -31,18 +31,14 @@ import { ActionFailure } from './errors.js';
 import { MESSAGES, joinMessages } from './i18n.js';
 import { createIssueLog } from './issues.js';
 import { WittyClient, WittyError } from './witty/client.js';
-import {
-  MIN_CURRENT,
-  PHASE_MODES,
-  hardwareMaxCurrent,
-  isCharging,
-  isPlugged,
-} from './witty/model.js';
+import { MIN_CURRENT, PHASE_MODES, hardwareMaxCurrent, isCharging } from './witty/model.js';
 import { SESSION_STATE, STATUS } from './witty/registers.js';
 
 const logger = createLogger({ name: 'witty' });
 
 export const HEARTBEAT_MS = 6 * 60 * 60 * 1000;
+
+const BACKGROUND = { background: true };
 
 /** Scene trigger keys (manifest `scene_triggers`): forever once published. */
 export const SCENE_TRIGGER = {
@@ -111,7 +107,7 @@ export class WallboxHub {
     this.lastConnectionStatus = null;
     this.timer = null;
     this.stopped = false;
-    this.session = { plugCount: 0, started: null, finished: null };
+    this.session = { plugCount: 0, started: null, finished: null, letter: null };
   }
 
   // --- Configuration ---------------------------------------------------------
@@ -140,6 +136,7 @@ export class WallboxHub {
       port: config.port,
       unitId: config.unit_id,
       timeoutMs: this.timeoutMs,
+      now: this.now,
     });
     await this.cycle({ force: true });
     this.schedule();
@@ -220,10 +217,9 @@ export class WallboxHub {
     if (!this.client) {
       return;
     }
-    if (this.gladys.connected === false) {
-      logger.debug('Gladys unreachable: refresh skipped');
-      return;
-    }
+    // Read even while Gladys is unreachable (restart, update): a silent
+    // Modbus link makes the wallbox apply its fallback values. Only the
+    // publications fail meanwhile, and they are caught.
     while (this.inFlight && force) {
       await this.inFlight;
     }
@@ -295,8 +291,8 @@ export class WallboxHub {
     );
 
     let energyIndex = null;
-    if (snapshot.session) {
-      energyIndex = await this.energy.update(id, snapshot.session);
+    if (snapshot.session && snapshot.session.energyWh !== null) {
+      energyIndex = await this.energy.update(id, snapshot.session, snapshot.measures.timeValid);
     }
     if (!previous) {
       await this.publishDevice().catch((err) =>
@@ -350,9 +346,17 @@ export class WallboxHub {
    */
   async detectEvents(previous, wallbox) {
     const now = wallbox.snapshot;
-    const wasPlugged = previous ? isPlugged(previous.snapshot.measures.cp) : null;
-    const plugged = isPlugged(now.measures.cp);
-    if (wasPlugged === false && plugged) {
+    // Plugging is A -> B/C/D. E, F (wallbox locked, fault) and an unreadable
+    // CP say nothing about the cable: the last A-D letter is kept.
+    const letter = now.measures.cp?.[0];
+    const known = ['A', 'B', 'C', 'D'].includes(letter);
+    const lastLetter = this.session.letter;
+    if (known) {
+      this.session.letter = letter;
+    }
+    const wasPlugged = lastLetter === null ? null : lastLetter !== 'A';
+    const plugged = known ? letter !== 'A' : wasPlugged;
+    if (lastLetter === 'A' && known && letter !== 'A') {
       this.session.plugCount += 1;
     }
     const key = sessionKey(now, this.session.plugCount);
@@ -369,7 +373,7 @@ export class WallboxHub {
     }
 
     const events = [];
-    if (wasPlugged === false && plugged) {
+    if (lastLetter === 'A' && known && letter !== 'A') {
       events.push([SCENE_TRIGGER.VEHICLE_PLUGGED, {}]);
     }
     if (isCharging(now.measures.cp) && this.session.started !== key) {
@@ -382,7 +386,7 @@ export class WallboxHub {
         previous.snapshot.status !== STATUS.CHARGE_FINISHED) ||
       (previous.snapshot.session?.state === SESSION_STATE.RUNNING &&
         now.session?.state === SESSION_STATE.ENDED) ||
-      (!now.session && wasPlugged && !plugged);
+      (!now.session && wasPlugged === true && plugged === false);
     // The session keeps its key once ended: its start time stays in 0x5002,
     // and the plug count only moves when a car is plugged in.
     if (finishedNow && this.session.finished !== key && this.session.started === key) {
@@ -403,7 +407,7 @@ export class WallboxHub {
     const device = wallboxIds(this.gladys, wallbox.id).device;
     const charger = this.nameInGladys(wallbox.id);
     for (const [trigger, data] of events) {
-      logger.info(`${charger}: ${trigger.replace('_', ' ')}`);
+      logger.debug(`${charger}: ${trigger}`);
       await this.gladys
         .publishSceneEvent(trigger, { device, charger, ...data })
         .catch((err) => logger.error(`Scene event ${trigger} refused: ${err.message}`));
@@ -489,8 +493,12 @@ export class WallboxHub {
     return this.wallbox;
   }
 
-  /** Write, then read again so Gladys shows what the wallbox did. */
-  async write(run, what) {
+  /**
+   * Write (read back by the client), then read the wallbox again so Gladys
+   * shows what it did. A device command (onSetValue) must ack within 5 s:
+   * its refresh runs in the background.
+   */
+  async write(run, what, { background = false } = {}) {
     try {
       await run();
     } catch (err) {
@@ -501,39 +509,50 @@ export class WallboxHub {
       throw err;
     }
     logger.info(`Wallbox: ${what}`);
-    await this.cycle({ force: true });
+    const refresh = this.cycle({ force: true }).catch((err) =>
+      logger.error(`Refresh after the command failed: ${err.message}`),
+    );
+    if (!background) {
+      await refresh;
+    }
   }
 
   /** @returns {Promise<object>} the message to show */
-  async setMaxCurrent(deviceExternalId, value) {
+  async setMaxCurrent(deviceExternalId, value, options) {
     const wallbox = this.commandTarget(deviceExternalId);
     const amps = Math.round(Number(value));
     const max = hardwareMaxCurrent(wallbox.snapshot);
     if (!Number.isFinite(amps) || amps < MIN_CURRENT || amps > max) {
       throw new ActionFailure(MESSAGES.currentOutOfRange(MIN_CURRENT, max));
     }
-    await this.write(() => this.client.setMaxCurrent(amps), `maximum current set to ${amps} A`);
+    await this.write(
+      () => this.client.setMaxCurrent(amps),
+      `maximum current set to ${amps} A`,
+      options,
+    );
     return MESSAGES.currentSet(amps);
   }
 
-  async setAvailable(deviceExternalId, available) {
+  async setAvailable(deviceExternalId, available, options) {
     this.commandTarget(deviceExternalId);
     const on = Boolean(available);
     await this.write(
       () => this.client.setAvailable(on),
       on ? 'charging allowed' : 'charging blocked',
+      options,
     );
     return on ? MESSAGES.allowed : MESSAGES.blocked;
   }
 
-  async setPhases(deviceExternalId, mode) {
+  async setPhases(deviceExternalId, mode, options) {
     this.commandTarget(deviceExternalId);
-    if (!(mode in PHASE_MODES)) {
+    if (!Object.hasOwn(PHASE_MODES, mode)) {
       throw new ActionFailure(MESSAGES.unknownPhases);
     }
     await this.write(
       () => this.client.setOnePhase(PHASE_MODES[mode] === 1),
       `phases set to ${mode}`,
+      options,
     );
     return MESSAGES.phasesSet[mode];
   }
@@ -544,11 +563,11 @@ export class WallboxHub {
     const ids = wallboxIds(this.gladys, wallbox.id);
     switch (feature.external_id) {
       case ids.feature(FEATURE.MAX_CURRENT):
-        return this.setMaxCurrent(device.external_id, value);
+        return this.setMaxCurrent(device.external_id, value, BACKGROUND);
       case ids.feature(FEATURE.CHARGE_ON):
-        return this.setAvailable(device.external_id, Number(value) === 1);
+        return this.setAvailable(device.external_id, Number(value) === 1, BACKGROUND);
       case ids.feature(FEATURE.PHASE_MODE):
-        return this.setPhases(device.external_id, String(value));
+        return this.setPhases(device.external_id, String(value), BACKGROUND);
       default:
         throw new Error(`${feature.external_id} is read-only`);
     }

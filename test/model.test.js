@@ -59,3 +59,11 @@ test('the hardware limit bounds the current, 32 A when unknown', async () => {
   snapshot.measures.hardwareMaxCurrent = 0;
   assert.equal(hardwareMaxCurrent(snapshot), 32);
 });
+
+test('the wallbox holding the charge back (solar, tariff) with B2 is paused by the charger', async () => {
+  const snapshot = await readSnapshot('finished');
+  snapshot.status = 0x0000040a; // WAIT_ENERGY_DUE_TO_SOLAR_REG
+  assert.equal(chargingState(snapshot), CS.PAUSED_BY_CHARGER);
+  snapshot.status = 0x00000202; // WAIT_EV_UNPLUG: the session is over
+  assert.equal(chargingState(snapshot), CS.IDLE);
+});

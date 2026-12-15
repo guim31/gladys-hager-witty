@@ -318,6 +318,9 @@ export function offlineStates(gladys, id, language) {
   return [
     { device_feature_external_id: ids.feature(FEATURE.ONLINE), state: 0 },
     { device_feature_external_id: ids.feature(FEATURE.CONNECTOR_STATUS), state: 3 },
+    // A scene on "charging" must not stay true on a wallbox that vanished.
+    { device_feature_external_id: ids.feature(FEATURE.CHARGING_STATE), state: 4 },
+    { device_feature_external_id: ids.feature(FEATURE.POWER), state: 0 },
     {
       device_feature_external_id: ids.feature(FEATURE.STATUS),
       text: statusLabel(language, null, 'offline'),
