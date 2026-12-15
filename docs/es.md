@@ -1,0 +1,137 @@
+# Hager witty
+
+Supervise y controle un cargador de vehículo eléctrico **Hager witty Plus** desde Gladys, en local,
+por **Modbus TCP**: coche enchufado, estado de la carga, potencia, corriente y tensión por fase,
+energía de la sesión, estado y errores del cargador; permitir o bloquear la carga, ajustar la
+corriente máxima, cambiar entre monofásico y trifásico.
+
+> **Desarrollada sin el hardware: sus comentarios son bienvenidos.** La integración sigue la tabla
+> de registros oficial de Hager («WittyPlus ModbusTCP server developer's Guide» v1.0.1) y se ha
+> probado contra un cargador simulado, no uno real. Indique lo que funciona y lo que no en el
+> [repositorio de GitHub](https://github.com/guim31/gladys-hager-witty/issues).
+
+## Requisitos
+
+- Un cargador **witty Plus**. Según Hager, solo el witty Plus tiene un servidor Modbus TCP: los
+  witty start, share, park, pro y one solo hablan OCPP (o ningún protocolo).
+- **Modbus TCP activado** en la app móvil de Hager: está desactivado por defecto.
+- El cargador en su red local con una **dirección IP fija** (reserva DHCP en su router).
+- Ningún otro cliente Modbus conectado: el cargador **solo acepta una conexión a la vez**. Un gestor
+  de energía Hager flow (XEM470) u otro sistema domótico que hable Modbus con el mismo cargador no
+  puede compartirlo con Gladys.
+
+## Configuración
+
+En Gladys, abra **Integraciones → Hager witty → Configuración**:
+
+| Campo                                  | Qué introducir                                                     |
+| -------------------------------------- | ------------------------------------------------------------------ |
+| Dirección IP del cargador              | la dirección fija del cargador, p. ej. `192.0.2.20`                |
+| Puerto Modbus TCP                      | `502` (el puerto del cargador)                                     |
+| Unit id                                | `1` (el unit id del cargador)                                      |
+| Intervalo de actualización             | 10, 15 o 30 segundos                                               |
+| Idioma de los nombres de las funciones | nombres de las funciones de un dispositivo nuevo, y de los estados |
+
+Guarde y use **Probar la conexión**: muestra la referencia, el número de serie y el firmware del
+cargador. Luego añada el cargador desde la pestaña **Descubrimiento**.
+
+## Actualización y enlace Modbus
+
+La integración lee el cargador cada 10 segundos por defecto (5 lecturas pequeñas de unos pocos
+registros). La conexión Modbus **queda abierta** entre dos lecturas: el cargador aplica sus propios
+**valores de respaldo** (corriente, disponibilidad, fases, ajustados en la app Hager o por otro
+cliente Modbus) cuando el enlace se cae, y la guía de Hager no dice al cabo de cuánto tiempo un
+enlace silencioso cuenta como perdido. Por eso el intervalo más largo es de 30 segundos.
+
+Cuando la integración se detiene (reinicio de Gladys, actualización), el enlace se cae y el
+cargador aplica sus valores de respaldo hasta que la integración vuelve a conectarse.
+
+## El dispositivo cargador
+
+| Función                                               | Tipo en Gladys                           |
+| ----------------------------------------------------- | ---------------------------------------- |
+| Conector (disponible, ocupado, no disponible...)      | estación de carga: estado del conector   |
+| Estado de la carga (cargando, en pausa, conectado...) | estación de carga: estado de la carga    |
+| Coche enchufado                                       | vehículo eléctrico: enchufado            |
+| Carga permitida (orden)                               | vehículo eléctrico: interruptor de carga |
+| Potencia de carga, potencia L1, L2, L3                | potencia (W)                             |
+| Corriente L1, L2, L3                                  | corriente (A)                            |
+| Tensión L1, L2, L3                                    | tensión (V)                              |
+| Energía de la sesión                                  | energía añadida (última carga, kWh)      |
+| Energía cargada (total)                               | índice de energía (kWh)                  |
+| Corriente máxima (orden, de 6 A al límite)            | corriente objetivo (A)                   |
+| Fases (orden: monofásico o trifásico)                 | selección                                |
+| Estado del cargador (cargando, pausa: solar...)       | texto                                    |
+| En línea                                              | estado de entrada                        |
+
+- **Carga permitida** es la «disponibilidad» del cargador: desactivarla bloquea todo el cargador
+  (su pantalla se pone roja) hasta que se vuelva a activar.
+- **Corriente máxima** es la corriente que el cargador ofrece al coche, de 6 A hasta el límite de
+  su selector giratorio (16 o 32 A). El cargador la redondea a su resolución de 0,6 A.
+- **Fases** solo funciona en un cargador cableado y configurado para la conmutación de fases. El
+  cambio se aplica en el próximo inicio de carga.
+- Cada orden se vuelve a leer: Gladys muestra el valor que el cargador tiene realmente, y un error
+  cuando el cargador ha mantenido su valor anterior.
+- Un valor que el cargador no mide (cargador sin contador de energía) no se muestra.
+
+## Índice de energía cargada
+
+El witty Plus da la energía de la sesión en curso (o de la última), no un contador total. Para
+alimentar el panel de energía de Gladys, la integración lleva su propio índice en su volumen de
+datos: la suma de las sesiones que ha visto, más la sesión en curso. Una sesión que empieza y
+termina mientras la integración está detenida no se cuenta: este índice no es un contador
+calibrado.
+
+## Widget
+
+El widget **Hager witty** muestra la potencia, la energía de la sesión y la corriente máxima
+(mosaicos en directo), el estado del cargador, si hay un coche enchufado, si la carga está
+permitida y las fases. Sus botones: **Permitir** o **Bloquear**, **Corriente…** (un formulario pide
+la corriente máxima) y el cambio de fases. Dos ajustes ocultan los botones permitir/bloquear y
+corriente, o el botón de fases.
+
+## Disparadores de escena
+
+- **witty: coche enchufado**: se acaba de enchufar un coche.
+- **witty: carga iniciada**: el coche empieza a consumir, una vez por sesión (una pausa y una
+  reanudación no lo vuelven a disparar).
+- **witty: carga terminada**: el cargador indica la carga terminada (coche lleno, o límite del
+  coche alcanzado), o la sesión ha acabado (coche desenchufado) tras una carga. Variables: energía
+  cargada (kWh), duración de la carga (minutos), nombre del cargador.
+
+Ninguno se dispara al iniciar la integración.
+
+## Acción de escena
+
+**Ajustar las fases del witty**: monofásico o trifásico, desde el próximo inicio de carga. La
+corriente máxima y «carga permitida» son funciones del dispositivo: ajústelas con la acción
+habitual **Controlar un dispositivo**.
+
+## Ejemplos de escenas
+
+- Al empezar las horas valle, permitir la carga; al terminar, bloquearla.
+- Carga terminada → enviar un mensaje «El coche está cargado: {energía cargada} kWh».
+- Excedente solar por debajo de 4 kW → monofásico a 6 A; por encima de 7 kW → trifásico.
+
+## Solución de problemas
+
+| Lo que ve                          | Qué comprobar                                                                                                                                |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| «sin respuesta Modbus»             | la dirección; Modbus TCP activado en la app Hager; ningún otro cliente Modbus (gestor flow, otro software) conectado; el cargador alimentado |
+| «ha rechazado la solicitud»        | el unit id (1)                                                                                                                               |
+| «mantiene su valor anterior»       | conmutación de fases no configurada, o cargador gestionado por otro sistema                                                                  |
+| Estado «Pausa: Modbus perdido»     | la integración estaba detenida: el cargador aplica sus valores de respaldo                                                                   |
+| Algunas funciones no reciben valor | su cargador no las mide (sin contador de energía), o firmware más antiguo                                                                    |
+
+`LOG_LEVEL=debug` en los registros de la integración muestra cada lectura.
+
+## Límites
+
+- **Solo witty Plus.** El witty Solar tiene otra tabla Modbus; los demás witty no tienen ninguna.
+- Un cargador por instalación de la integración.
+- No hay registro de energía total en el cargador: el índice lo cuenta la integración.
+- Las tarjetas RFID, el bloqueo del cable y los valores de respaldo no se gestionan.
+- El registro de estado CP se lee como dos caracteres ASCII («C2»), como lo tipa la guía; un
+  firmware que enviara un número se lee como la posición en la lista de la guía. A confirmar en un
+  cargador real.
+- Desarrollada sin el hardware: sus comentarios son bienvenidos.
