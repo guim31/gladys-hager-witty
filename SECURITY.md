@@ -28,8 +28,12 @@ Gladys before reporting a problem.
 
 ## Scope
 
-In scope: the code of this repository and the Docker image it publishes.
+In scope: the code of this repository and the Docker image it publishes. The integration talks
+Modbus TCP to one wallbox on the local network (no cloud, no account, no secret in its
+configuration) and can change its maximum current, availability and phases. It stores one file in
+its `/data` volume: `energy.json`, the charged-energy index per wallbox serial number.
 
 Out of scope: Gladys Assistant itself (see its
-[security policy](https://github.com/GladysAssistant/Gladys/security/policy)),
-and the third-party services and devices the integration talks to.
+[security policy](https://github.com/GladysAssistant/Gladys/security/policy)), the wallbox, its
+firmware and its Modbus server (Modbus TCP has no authentication: keep the wallbox on a trusted
+network).

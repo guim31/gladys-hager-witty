@@ -1,169 +1,236 @@
 // -----------------------------------------------------------------------------
-// Dashboard widgets (SDK v0.14+, Gladys 5.1+).
+// Dashboard widget "wallbox" (Gladys 5.2+): the witty Plus at a glance, and
+// the buttons a driver uses — allow or block charging, set the maximum
+// current, switch the phases.
 //
-// A widget puts the integration's own data on the Gladys dashboard without a
-// dedicated core widget. The manifest `widgets` field declares its identity
-// (key, label, icon, optional per-instance `settings`); at runtime the
-// integration returns a DECLARATIVE content — `text`, `value`, `gauge`,
-// `status`, `chart`, `card-list`, `image`, `button` — that the core renders
-// with its own theme, dark mode and translations. No HTML, no CSS.
-//
-// Each entry of WIDGETS is keyed by the widget `key` and exposes:
-//   - get(gladys, { settings, language, units, config }): the content,
-//     registered by index.js with `gladys.onWidgetGet(key, ...)`;
-//   - action(gladys, { actionKey, params, settings, config }) (optional): a
-//     tapped `button` carrying an `action`, registered with
-//     `gladys.onWidgetAction`.
-//
-// Check your contents in the tests with `validateWidgetContent` (exported by
-// the SDK, see test/widgets.test.js), or run with DEBUG=gladys-integration-sdk
-// to have the SDK log every violation of the vocabulary and the budget.
+// Budget of the core: 8 components, laid out as 3 live tiles (bound to the
+// device features, they follow the states with no refresh), 1 status list and
+// up to 3 buttons. Each group of buttons has a setting to hide it.
 // -----------------------------------------------------------------------------
 
+import { WIDGET_COLORS } from '@gladysassistant/integration-sdk';
+import { FEATURE, wallboxIds } from './devices.js';
+import { ActionFailure } from './errors.js';
+import { FAMILY_LABELS, MESSAGES, OPTION_LABELS, WIDGET_TEXT, statusLabel } from './i18n.js';
+import { WIDGET_KEY } from './hub.js';
 import {
-  createLogger,
-  DEVICE_FEATURE_CATEGORIES,
-  DEVICE_TRANSPORTS,
-  WIDGET_COLORS,
-} from '@gladysassistant/integration-sdk';
-import { identifyDevice } from './devices/index.js';
-import { weatherStation } from './devices/weatherStation.js';
-import { plug } from './devices/plug.js';
-import { light } from './devices/light.js';
+  MAX_CURRENT,
+  MIN_CURRENT,
+  hardwareMaxCurrent,
+  isPlugged,
+  readings,
+} from './witty/model.js';
+import { statusFamily } from './witty/registers.js';
 
-const logger = createLogger({ name: 'widgets' });
+export { WIDGET_KEY };
 
-// Widget key, as declared in the manifest `widgets` field.
-export const DEMO_STATUS_WIDGET = 'demo_status';
-
-// Keys of the `button` actions the demo_status content declares.
-const DEMO_STATUS_ACTIONS = { IDENTIFY_LIGHT: 'identify_light' };
-
-// How the plug transport reads in the status list.
-const TRANSPORT_STATUS = {
-  [DEVICE_TRANSPORTS.LOCAL]: { value: { en: 'Local', fr: 'Locale' }, color: WIDGET_COLORS.SUCCESS },
-  [DEVICE_TRANSPORTS.CLOUD]: { value: { en: 'Cloud', fr: 'Cloud' }, color: WIDGET_COLORS.INFO },
-  [DEVICE_TRANSPORTS.UNREACHABLE]: {
-    value: { en: 'Unreachable', fr: 'Injoignable' },
-    color: WIDGET_COLORS.DANGER,
-  },
+/** Button action keys (forever once published: dashboards keep them). */
+export const WIDGET_ACTION = {
+  ALLOW: 'allow',
+  BLOCK: 'block',
+  SET_CURRENT: 'set_current',
+  ONE_PHASE: 'one_phase',
+  THREE_PHASES: 'three_phases',
 };
 
-// A live tile references a feature by its external_id: read it from the
-// discovery payload itself, so the widget and the device never disagree.
-function featureExternalId(gladys, config, blueprint, category) {
-  const device = blueprint.buildDevice(gladys, config);
-  return device.features.find((feature) => feature.category === category).external_id;
-}
-
-function plugConnectionStatus(gladys, config) {
-  const { transport, degraded } = plug.transport(gladys, config);
-  const { value, color } = TRANSPORT_STATUS[transport];
-  if (degraded) {
-    return {
-      value: { en: `${value.en} (degraded mode)`, fr: `${value.fr} (mode dégradé)` },
-      color: WIDGET_COLORS.WARNING,
-    };
-  }
-  return { value, color };
-}
-
-export const WIDGETS = {
-  [DEMO_STATUS_WIDGET]: {
-    // `settings` holds the per-instance values of the declared `settings`
-    // (none here); `language` and `units` are those of the user viewing the
-    // dashboard, for the values you format yourself. Multi-language objects
-    // (`{ en, fr }`) are picked by the core, like everywhere else.
-    async get(gladys, { config }) {
-      logger.debug(`onWidgetGet <- ${DEMO_STATUS_WIDGET}`);
-      return {
-        // Reload policy: the computed parts below only change with the
-        // config, and index.js nudges the widget on every (re)connection and
-        // config update (see refreshWidgets) — the TTL is just a safety net.
-        ttl_seconds: 300,
-        components: [
-          // Device-bound tiles: LIVE, they follow the published states over
-          // the core's real-time path. No TTL, no nudge involved.
-          {
-            type: 'value',
-            label: { en: 'Temperature', fr: 'Température' },
-            icon: 'thermometer',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              weatherStation,
-              DEVICE_FEATURE_CATEGORIES.TEMPERATURE_SENSOR,
-            ),
-          },
-          {
-            type: 'value',
-            label: { en: 'Office plug', fr: 'Prise du bureau' },
-            icon: 'zap',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              plug,
-              DEVICE_FEATURE_CATEGORIES.ENERGY_SENSOR,
-            ),
-          },
-          // Computed rows: what the integration knows that no device feature
-          // carries. Served from the core cache until the TTL or a nudge.
-          {
-            type: 'status',
-            items: [
-              {
-                label: { en: 'Plug connection', fr: 'Connexion de la prise' },
-                icon: 'wifi',
-                ...plugConnectionStatus(gladys, config),
-              },
-              {
-                label: { en: 'Observed location', fr: 'Position observée' },
-                icon: 'map-pin',
-                value: `${config.latitude.toFixed(2)}, ${config.longitude.toFixed(2)}`,
-                color: WIDGET_COLORS.NEUTRAL,
-              },
-            ],
-          },
-          // `params` are declared HERE and sent back as-is: the handler never
-          // receives user input (a dashboard can hang on a public wall).
-          {
-            type: 'button',
-            label: { en: 'Identify the light', fr: 'Identifier la lampe' },
-            icon: 'eye',
-            style: 'secondary',
-            action: {
-              key: DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT,
-              params: { device: light.deviceExternalId(gladys) },
-            },
-          },
-        ],
-      };
-    },
-
-    // Resolve an optional toast (string or multi-language object, ≤ 200
-    // characters). After a successful action the core drops the cached
-    // content and every open dashboard refetches it: no nudge needed.
-    async action(gladys, { actionKey, params, config }) {
-      logger.info(`onWidgetAction <- ${DEMO_STATUS_WIDGET}.${actionKey}`);
-      if (actionKey === DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT) {
-        return identifyDevice(gladys, params.device, config);
-      }
-      // Throwing acks the action as failed: the message reaches the user.
-      throw new Error(`Unknown widget action: ${actionKey}`);
-    },
-  },
+/** Widget settings (manifest `widgets[].settings`) and their defaults. */
+export const WIDGET_SETTINGS_DEFAULTS = {
+  show_access: true,
+  show_current: true,
+  show_phases: true,
 };
+
+const FAMILY_COLORS = {
+  idle: WIDGET_COLORS.NEUTRAL,
+  waiting: WIDGET_COLORS.INFO,
+  paused: WIDGET_COLORS.WARNING,
+  charging: WIDGET_COLORS.SUCCESS,
+  finished: WIDGET_COLORS.PRIMARY,
+  reserved: WIDGET_COLORS.INFO,
+  error: WIDGET_COLORS.DANGER,
+  unknown: WIDGET_COLORS.NEUTRAL,
+};
+
+const pick = (table, language) => table[language] ?? table.en;
+
+const setting = (settings, key) =>
+  typeof settings?.[key] === 'boolean' ? settings[key] : WIDGET_SETTINGS_DEFAULTS[key];
 
 /**
- * Freshness nudge: ask the core to re-pull every widget NOW instead of
- * waiting for the content TTL. Call it when you KNOW a computed content
- * changed (here: the config, which drives the plug transport and the observed
- * location) — and after every (re)connection, since the nudges are
- * fire-and-forget: rate-limited core-side to 1 per 10 s per widget, dropped
- * silently while disconnected.
+ * The content of the widget.
+ * @param {object} options
+ * @param {object} options.gladys
+ * @param {object|null} options.wallbox the hub's wallbox
+ * @param {string} options.id the wallbox id
+ * @param {string} options.language
+ * @param {object} [options.settings]
  */
-export function refreshWidgets(gladys) {
-  for (const key of Object.keys(WIDGETS)) {
-    gladys.requestWidgetRefresh(key);
+export function buildWallboxContent({ gladys, wallbox, id, language, settings = {} }) {
+  const text = pick(WIDGET_TEXT, language);
+  const ids = wallboxIds(gladys, id);
+
+  const components = [
+    { type: 'value', label: text.power, device_feature: ids.feature(FEATURE.POWER) },
+    { type: 'value', label: text.session, device_feature: ids.feature(FEATURE.SESSION_ENERGY) },
+    { type: 'value', label: text.current, device_feature: ids.feature(FEATURE.MAX_CURRENT) },
+  ];
+
+  if (!wallbox || !wallbox.online) {
+    components.push({
+      type: 'status',
+      items: [
+        {
+          label: text.state,
+          value: pick(FAMILY_LABELS, language).offline,
+          color: WIDGET_COLORS.WARNING,
+        },
+      ],
+    });
+    return { ttl_seconds: 60, components };
   }
+
+  const r = readings(wallbox.snapshot);
+  const family = statusFamily(r.status);
+  const items = [
+    {
+      label: text.state,
+      value: statusLabel(language, r.status, family),
+      color: FAMILY_COLORS[family] ?? WIDGET_COLORS.NEUTRAL,
+    },
+    {
+      label: text.car,
+      value: isPlugged(r.cp) ? text.plugged : text.unplugged,
+      color: isPlugged(r.cp) ? WIDGET_COLORS.INFO : WIDGET_COLORS.NEUTRAL,
+    },
+  ];
+  if (r.available !== null) {
+    items.push({
+      label: text.access,
+      value: r.available ? text.allowed : text.blocked,
+      color: r.available ? WIDGET_COLORS.SUCCESS : WIDGET_COLORS.WARNING,
+    });
+  }
+  if (r.phaseMode) {
+    items.push({
+      label: text.phases,
+      value: pick(OPTION_LABELS, language)[r.phaseMode],
+      color: WIDGET_COLORS.NEUTRAL,
+    });
+  }
+  components.push({ type: 'status', items });
+
+  if (setting(settings, 'show_access') && r.available !== null) {
+    components.push(
+      r.available
+        ? {
+            type: 'button',
+            label: text.block,
+            icon: 'pause-circle',
+            style: 'secondary',
+            // Locks the whole wallbox, and stops a charge in progress.
+            action: { key: WIDGET_ACTION.BLOCK, confirm: true },
+          }
+        : {
+            type: 'button',
+            label: text.allow,
+            icon: 'play-circle',
+            style: 'secondary',
+            action: { key: WIDGET_ACTION.ALLOW },
+          },
+    );
+  }
+  if (setting(settings, 'show_current')) {
+    components.push({
+      type: 'button',
+      label: text.setCurrent,
+      icon: 'sliders',
+      style: 'secondary',
+      action: {
+        key: WIDGET_ACTION.SET_CURRENT,
+        fields: [
+          {
+            key: 'amps',
+            type: 'number',
+            // Form labels must be multi-language objects (core validation).
+            label: Object.fromEntries(
+              Object.entries(WIDGET_TEXT).map(([lang, t]) => [lang, t.currentField]),
+            ),
+            required: true,
+            min: MIN_CURRENT,
+            max: hardwareMaxCurrent(wallbox.snapshot),
+            default: Math.round(
+              Math.min(
+                Math.max(r.maxCurrent ?? MIN_CURRENT, MIN_CURRENT),
+                hardwareMaxCurrent(wallbox.snapshot),
+              ),
+            ),
+          },
+        ],
+      },
+    });
+  }
+  if (setting(settings, 'show_phases') && r.phaseMode) {
+    const target = r.phaseMode === 'three' ? 'one' : 'three';
+    components.push({
+      type: 'button',
+      label: pick(OPTION_LABELS, language)[target],
+      icon: 'shuffle',
+      style: 'secondary',
+      action: { key: target === 'one' ? WIDGET_ACTION.ONE_PHASE : WIDGET_ACTION.THREE_PHASES },
+    });
+  }
+  return { ttl_seconds: 60, components };
+}
+
+/** The content when the widget has no wallbox to show. */
+export function messageContent(message) {
+  return { components: [{ type: 'text', variant: 'body', text: message }] };
+}
+
+/**
+ * The widget handlers, bound to the hub.
+ * @param {import('./hub.js').WallboxHub} hub
+ */
+export function createWidget(hub) {
+  return {
+    async get({ settings = {}, language = 'en' }) {
+      const id = hub.currentId();
+      if (!id) {
+        const message = hub.config && hub.config.host ? MESSAGES.notReady : MESSAGES.notConfigured;
+        return messageContent(pick(message, language));
+      }
+      if (!hub.isCreated(id)) {
+        // The tiles would stay empty: the features do not exist in Gladys yet.
+        return messageContent(pick(MESSAGES.addDevice, language));
+      }
+      return buildWallboxContent({
+        gladys: hub.gladys,
+        wallbox: hub.wallbox,
+        id,
+        language,
+        settings,
+      });
+    },
+
+    async action(actionKey, _params, { values } = {}) {
+      switch (actionKey) {
+        case WIDGET_ACTION.ALLOW:
+          return hub.setAvailable(undefined, true);
+        case WIDGET_ACTION.BLOCK:
+          return hub.setAvailable(undefined, false);
+        case WIDGET_ACTION.ONE_PHASE:
+          return hub.setPhases(undefined, 'one');
+        case WIDGET_ACTION.THREE_PHASES:
+          return hub.setPhases(undefined, 'three');
+        case WIDGET_ACTION.SET_CURRENT:
+          // A core older than 5.2.0 drops the form and sends no values.
+          if (values?.amps === undefined) {
+            throw new ActionFailure(MESSAGES.currentOutOfRange(MIN_CURRENT, MAX_CURRENT));
+          }
+          return hub.setMaxCurrent(undefined, values.amps);
+        default:
+          throw new Error(`Unknown widget action ${actionKey}`);
+      }
+    },
+  };
 }

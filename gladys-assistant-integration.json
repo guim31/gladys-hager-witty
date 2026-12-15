@@ -1,177 +1,469 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Hager witty",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Hager witty Plus EV wallbox over local Modbus TCP: charge state, power, energy, current and phases.",
+    "fr": "Borne Hager witty Plus en Modbus TCP local : état, puissance, énergie, courant et phases.",
+    "de": "Hager witty Plus Wallbox über lokales Modbus TCP: Ladezustand, Leistung, Energie, Strom, Phasen.",
+    "es": "Cargador Hager witty Plus por Modbus TCP local: estado, potencia, energía, corriente y fases."
   },
   "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
-  "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "docker_image": "ghcr.io/guim31/gladys-hager-witty:1.0.0",
+  "gladys_version": ">=5.2.0",
+  "cover_image": "https://raw.githubusercontent.com/guim31/gladys-hager-witty/main/cover.png",
+  "categories": ["energy"],
+  "transports": ["local"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Before you start",
+        "fr": "Avant de commencer",
+        "de": "Bevor du anfängst",
+        "es": "Antes de empezar"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Only the witty Plus speaks Modbus TCP. Turn Modbus TCP on in the Hager app (it is off by default), give the wallbox a fixed IP address in your router, then enter it below. The wallbox accepts a single Modbus client: disconnect any other one first.",
+        "fr": "Seule la witty Plus parle Modbus TCP. Activez le Modbus TCP dans l’appli Hager (désactivé par défaut), donnez une adresse IP fixe à la borne dans votre box, puis saisissez-la ci-dessous. La borne n’accepte qu’un seul client Modbus : déconnectez d’abord tout autre client.",
+        "de": "Nur die witty Plus spricht Modbus TCP. Schalte Modbus TCP in der Hager App ein (standardmäßig aus), gib der Wallbox in deinem Router eine feste IP-Adresse und trage sie unten ein. Die Wallbox nimmt nur einen Modbus-Client an: trenne zuerst jeden anderen.",
+        "es": "Solo el witty Plus habla Modbus TCP. Active Modbus TCP en la app Hager (desactivado por defecto), asigne una dirección IP fija al cargador en su router e introdúzcala abajo. El cargador solo acepta un cliente Modbus: desconecte antes cualquier otro."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://github.com/guim31/gladys-hager-witty#readme",
+          "label": {
+            "en": "Documentation",
+            "fr": "Documentation",
+            "de": "Dokumentation",
+            "es": "Documentación"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "host",
+      "type": "string",
+      "label": {
+        "en": "Wallbox IP address",
+        "fr": "Adresse IP de la borne",
+        "de": "IP-Adresse der Wallbox",
+        "es": "Dirección IP del cargador"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
-    },
-    {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "placeholder": {
+        "en": "e.g. 192.0.2.20",
+        "fr": "ex. 192.0.2.20",
+        "de": "z. B. 192.0.2.20",
+        "es": "p. ej. 192.0.2.20"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
       "required": false,
-      "default": "celsius",
+      "default": ""
+    },
+    {
+      "key": "port",
+      "type": "number",
+      "label": {
+        "en": "Modbus TCP port",
+        "fr": "Port Modbus TCP",
+        "de": "Modbus-TCP-Port",
+        "es": "Puerto Modbus TCP"
+      },
+      "description": {
+        "en": "502 unless you changed it.",
+        "fr": "502 sauf si vous l’avez changé.",
+        "de": "502, außer du hast ihn geändert.",
+        "es": "502 salvo que lo haya cambiado."
+      },
+      "required": false,
+      "default": 502,
+      "min": 1,
+      "max": 65535
+    },
+    {
+      "key": "unit_id",
+      "type": "number",
+      "label": {
+        "en": "Unit id",
+        "fr": "Unit id",
+        "de": "Unit-ID",
+        "es": "Unit id"
+      },
+      "description": {
+        "en": "1 on the witty Plus (Hager's guide).",
+        "fr": "1 sur la witty Plus (guide de Hager).",
+        "de": "1 bei der witty Plus (Hager-Anleitung).",
+        "es": "1 en el witty Plus (guía de Hager)."
+      },
+      "required": false,
+      "default": 1,
+      "min": 0,
+      "max": 255
+    },
+    {
+      "key": "poll_interval",
+      "type": "select",
+      "label": {
+        "en": "Refresh interval",
+        "fr": "Intervalle de rafraîchissement",
+        "de": "Aktualisierungsintervall",
+        "es": "Intervalo de actualización"
+      },
+      "description": {
+        "en": "How often the wallbox is read. The Modbus link stays open between two reads.",
+        "fr": "Fréquence de lecture de la borne. La liaison Modbus reste ouverte entre deux lectures.",
+        "de": "Wie oft die Wallbox gelesen wird. Die Modbus-Verbindung bleibt zwischen zwei Abfragen offen.",
+        "es": "Frecuencia de lectura del cargador. El enlace Modbus queda abierto entre dos lecturas."
+      },
+      "required": false,
+      "default": "10",
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "10",
+          "label": {
+            "en": "10 seconds",
+            "fr": "10 secondes",
+            "de": "10 Sekunden",
+            "es": "10 segundos"
+          }
+        },
+        {
+          "value": "15",
+          "label": {
+            "en": "15 seconds",
+            "fr": "15 secondes",
+            "de": "15 Sekunden",
+            "es": "15 segundos"
+          }
+        },
+        {
+          "value": "30",
+          "label": {
+            "en": "30 seconds",
+            "fr": "30 secondes",
+            "de": "30 Sekunden",
+            "es": "30 segundos"
+          }
+        }
       ]
     },
     {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "key": "language",
+      "type": "select",
+      "label": {
+        "en": "Language of the feature names",
+        "fr": "Langue des noms de fonctionnalités",
+        "de": "Sprache der Funktionsnamen",
+        "es": "Idioma de los nombres de las funciones"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "Names given to the features of a new device, and language of the wallbox status.",
+        "fr": "Noms donnés aux fonctionnalités d’un nouvel appareil, et langue de l’état de la borne.",
+        "de": "Namen der Funktionen eines neuen Geräts und Sprache des Wallbox-Status.",
+        "es": "Nombres de las funciones de un dispositivo nuevo e idioma del estado del cargador."
       },
       "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": "fr",
+      "options": [
+        {
+          "value": "en",
+          "label": {
+            "en": "English",
+            "fr": "Anglais",
+            "de": "Englisch",
+            "es": "Inglés"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "en": "French",
+            "fr": "Français",
+            "de": "Französisch",
+            "es": "Francés"
+          }
+        },
+        {
+          "value": "de",
+          "label": {
+            "en": "German",
+            "fr": "Allemand",
+            "de": "Deutsch",
+            "es": "Alemán"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "en": "Spanish",
+            "fr": "Espagnol",
+            "de": "Spanisch",
+            "es": "Español"
+          }
+        }
+      ]
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
+      "timeout_seconds": 20
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "vehicle_plugged",
+      "label": {
+        "en": "witty: car plugged in",
+        "fr": "witty : voiture branchée",
+        "de": "witty: Auto angesteckt",
+        "es": "witty: coche enchufado"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "A car was just plugged into the wallbox.",
+        "fr": "Une voiture vient d’être branchée sur la borne.",
+        "de": "Ein Auto wurde gerade an der Wallbox angesteckt.",
+        "es": "Se acaba de enchufar un coche al cargador."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
-        },
-        {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
-          "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
-          ]
+          "label": {
+            "en": "Wallbox",
+            "fr": "Borne",
+            "de": "Wallbox",
+            "es": "Cargador"
+          }
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "charger",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Wallbox name",
+            "fr": "Nom de la borne",
+            "de": "Name der Wallbox",
+            "es": "Nombre del cargador"
+          }
+        }
+      ]
+    },
+    {
+      "key": "charge_started",
+      "label": {
+        "en": "witty: charge started",
+        "fr": "witty : charge commencée",
+        "de": "witty: Laden begonnen",
+        "es": "witty: carga iniciada"
+      },
+      "description": {
+        "en": "The car starts drawing current, once per session (a pause and resume does not fire it again).",
+        "fr": "La voiture commence à consommer, une fois par session (une pause puis une reprise ne le relancent pas).",
+        "de": "Das Auto beginnt Strom zu ziehen, einmal pro Sitzung (Pause und Fortsetzen lösen es nicht erneut aus).",
+        "es": "El coche empieza a consumir, una vez por sesión (una pausa y reanudación no lo vuelven a disparar)."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Wallbox",
+            "fr": "Borne",
+            "de": "Wallbox",
+            "es": "Cargador"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "charger",
+          "type": "string",
+          "label": {
+            "en": "Wallbox name",
+            "fr": "Nom de la borne",
+            "de": "Name der Wallbox",
+            "es": "Nombre del cargador"
+          }
+        }
+      ]
+    },
+    {
+      "key": "charge_finished",
+      "label": {
+        "en": "witty: charge finished",
+        "fr": "witty : charge terminée",
+        "de": "witty: Laden beendet",
+        "es": "witty: carga terminada"
+      },
+      "description": {
+        "en": "The charge is over: the wallbox says finished (car full or its limit reached), or the session ended.",
+        "fr": "La charge est finie : la borne indique terminée (voiture pleine ou limite atteinte), ou la session s’est close.",
+        "de": "Das Laden ist vorbei: Die Wallbox meldet beendet (Auto voll oder Limit erreicht), oder die Sitzung ist zu Ende.",
+        "es": "La carga ha terminado: el cargador indica terminada (coche lleno o límite alcanzado), o la sesión ha acabado."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Wallbox",
+            "fr": "Borne",
+            "de": "Wallbox",
+            "es": "Cargador"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "energy_kwh",
+          "type": "number",
+          "label": {
+            "en": "Energy charged (kWh)",
+            "fr": "Énergie chargée (kWh)",
+            "de": "Geladene Energie (kWh)",
+            "es": "Energía cargada (kWh)"
+          }
+        },
+        {
+          "key": "duration_minutes",
+          "type": "number",
+          "label": {
+            "en": "Charging time (min)",
+            "fr": "Durée de charge (min)",
+            "de": "Ladedauer (min)",
+            "es": "Duración de la carga (min)"
+          }
+        },
+        {
+          "key": "charger",
+          "type": "string",
+          "label": {
+            "en": "Wallbox name",
+            "fr": "Nom de la borne",
+            "de": "Name der Wallbox",
+            "es": "Nombre del cargador"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "set_phases",
+      "label": {
+        "en": "Set the witty phases",
+        "fr": "Régler les phases de la witty",
+        "de": "witty-Phasen einstellen",
+        "es": "Ajustar las fases del witty"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Charge on one or three phases (wallbox wired and set up for it), from the next charge start.",
+        "fr": "Charger en monophasé ou en triphasé (borne câblée et réglée pour), dès la prochaine reprise de charge.",
+        "de": "Ein- oder dreiphasig laden (Wallbox dafür verkabelt und eingerichtet), ab dem nächsten Ladebeginn.",
+        "es": "Cargar en monofásico o trifásico (cargador cableado y configurado para ello), desde el próximo inicio."
+      },
+      "timeout_seconds": 20,
       "fields": [
         {
-          "key": "device",
+          "key": "phases",
           "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ],
-      "outputs": [
-        {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "label": {
+            "en": "Phases",
+            "fr": "Phases",
+            "de": "Phasen",
+            "es": "Fases"
+          },
+          "required": true,
+          "options": [
+            {
+              "value": "one",
+              "label": {
+                "en": "One phase",
+                "fr": "Monophasé",
+                "de": "Einphasig",
+                "es": "Monofásico"
+              }
+            },
+            {
+              "value": "three",
+              "label": {
+                "en": "Three phases",
+                "fr": "Triphasé",
+                "de": "Dreiphasig",
+                "es": "Trifásico"
+              }
+            }
+          ]
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "wallbox",
+      "label": {
+        "en": "Hager witty",
+        "fr": "Hager witty",
+        "de": "Hager witty",
+        "es": "Hager witty"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "State, power, session energy and current, with allow/block, current and phase buttons.",
+        "fr": "État, puissance, énergie et courant, avec boutons autoriser/bloquer, courant et phases.",
+        "de": "Zustand, Leistung, Energie und Strom, mit Tasten Erlauben/Sperren, Strom und Phasen.",
+        "es": "Estado, potencia, energía y corriente, con botones permitir/bloquear, corriente y fases."
+      },
+      "icon": "zap",
+      "action_timeout_seconds": 20,
+      "settings": [
+        {
+          "key": "show_access",
+          "type": "boolean",
+          "label": {
+            "en": "Show the allow/block button",
+            "fr": "Afficher le bouton autoriser/bloquer",
+            "de": "Taste Erlauben/Sperren anzeigen",
+            "es": "Mostrar el botón permitir/bloquear"
+          },
+          "required": false,
+          "default": true
+        },
+        {
+          "key": "show_current",
+          "type": "boolean",
+          "label": {
+            "en": "Show the current button",
+            "fr": "Afficher le bouton du courant",
+            "de": "Stromtaste anzeigen",
+            "es": "Mostrar el botón de corriente"
+          },
+          "required": false,
+          "default": true
+        },
+        {
+          "key": "show_phases",
+          "type": "boolean",
+          "label": {
+            "en": "Show the phase button",
+            "fr": "Afficher le bouton des phases",
+            "de": "Phasentaste anzeigen",
+            "es": "Mostrar el botón de fases"
+          },
+          "required": false,
+          "default": true
+        }
+      ]
     }
   ]
 }

@@ -31,17 +31,21 @@ pushing.
 ## Architecture
 
 ```
-index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
-src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
+index.js                          SDK wiring only (src/app.js registers every handler)
+src/app.js                        handlers: config, set value, poll, actions, scenes, widget
+src/hub.js                        the wallbox: refresh timer, states, scene triggers, commands
+src/devices.js                    the Gladys device and its states (feature keys are forever)
+src/witty/registers.js            Hager's register map and the pure decoding of each block
+src/witty/client.js               identity, snapshot, commands with read-back (WittyError)
+src/witty/model.js                snapshot -> Gladys values (connector, charging state...)
+src/modbus/                       Modbus TCP client (from guim31/gladys-modbus, TCP only)
+src/energy.js                     charged-energy index kept in /data/energy.json
+src/widgets.js, src/scenes.js     widget "wallbox", scene action "set_phases"
+src/i18n.js                       every text, en/fr/de/es; src/errors.js: ActionFailure
 src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
-gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
-.github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
+docs/{en,fr,de,es}.md             user documentation, re-hosted by Gladys (same sections)
+test/helpers/fakeWitty.js         a fake witty Plus: real Modbus TCP server, register map of the guide
+test/fixtures/witty-scenarios.json  wallbox situations (idle, charging, finished, error...)
 ```
 
 ## Rules
@@ -78,8 +82,8 @@ test/                             node --test, against the SDK's fake Gladys (in
   `type: "provider"`: 5.1.0). `test/manifest.test.js` ties the manifest to the
   code (defaults, action, scene and widget handlers): change both sides
   together.
-- **User-facing text** is bilingual (English and French): action messages,
-  manifest texts, and `docs/en.md` / `docs/fr.md`, kept in sync.
+- **User-facing text** exists in English, French, German and Spanish: action
+  messages, manifest texts, and `docs/{en,fr,de,es}.md`, kept in sync.
 - **Style.** Prettier formats, ESLint catches mistakes. Comments explain why,
   in English. Tests never touch the network.
 
@@ -259,3 +263,48 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
 - Docs `en`, `fr`, `de`, `es` avec les mêmes sections.
 - Chauffe, ouverture, sécurité : ne rien rendre pilotable « comme un thermostat » ou par un assistant
   vocal quand une erreur serait dangereuse (leçon d'OctoPrint).
+
+## Hager witty Plus (Modbus TCP)
+
+- **Source** : « WittyPlus ModbusTCP server developer's Guide » v1.0.1 de Hager (octobre 2025),
+  joint par un utilisateur à evcc-io/evcc#33327. Holding registers, port 502, unit id 1, FC 3/6/16.
+  **Seule la witty Plus** a ce serveur (les autres witty : OCPP) ; la witty Solar a une autre table
+  (« EVCS_Modbus v0.28 », voir Winkelhuf/ha-hager-witty-solar-modbus), non gérée.
+- **Une seule connexion TCP à la fois**, et la borne applique ses valeurs de repli (0x301F, 0x3021,
+  0x3023) sur perte de lien (RST/FIN, lien coupé, **timeout R/W** de durée non documentée) : la
+  connexion reste ouverte, jamais fermée entre deux lectures, et l'intervalle s'arrête à 30 s. Un
+  gestionnaire flow (XEM470) qui pilote la borne en Modbus l'occupe déjà.
+- **Lectures en petits blocs documentés seulement** (`BLOCKS`) : 0x3014-0x301D et 0x3024 ne sont pas
+  dans le guide et pourraient répondre « illegal data address ». Un bloc facultatif refusé (session,
+  contrôles, statut) n'est plus demandé ; le bloc des mesures est obligatoire.
+- **CP state (0x3008)** typé « string » sur un registre : lu comme deux caractères ASCII (« C2 » =
+  0x4332), et comme l'indice de la liste du guide si un micrologiciel renvoie un petit nombre (un
+  utilisateur evcc a vu « un code numérique » dans un outil qui affiche en décimal : 0x4332 =
+  17202, cohérent avec l'ASCII). À confirmer sur une vraie borne.
+- Mesure invalide : 0x7FFF (le guide écrit « 0x7FFFF », coquille) ; 32 bits poids fort d'abord
+  (supposé, convention Modbus). Firmware : `major.minor.revision.build`, le build à cheval sur
+  r1 (octet bas) et r2 (octet haut).
+- **Pas de registre d'énergie totale** : `src/energy.js` tient un index (somme des sessions vues +
+  session en cours), nouvelle session = autre horodatage de début (0x5002) ou énergie qui baisse
+  (horloge non réglée). Une session entière pendant l'arrêt du conteneur est perdue.
+- Écritures (0x301E courant ×10, 0x3020 disponibilité, 0x3022 Switch3to1) **relues** : une valeur
+  non gardée lève `not_applied` (message rouge). La disponibilité à 0 verrouille toute la borne.
+- Déclencheurs : jamais au premier read après démarrage ; « charge commencée » une fois par session
+  (clé = horodatage de début, ou compteur de branchements) ; « charge terminée » sur statut
+  CHARGE_FINISHED (0x800) ou session RUNNING→ENDED, seulement si la session a chargé.
+- Le test réel s'est fait contre pymodbus (conteneur `gladys-test-witty`) chargé de la même table :
+  aucune borne réelle n'a été lue.
+- La borne est **lue même quand Gladys est injoignable** (redémarrage, mise à jour) : une liaison
+  Modbus muette déclencherait les valeurs de repli. Seules les publications échouent (attrapées).
+- Index d'énergie : horloge réglée (0x3005) → une session = un horodatage de début, et une énergie
+  encore égale à celle de la session précédente compte 0 jusqu'à sa remise à zéro ; sans horloge →
+  nouvelle session quand l'énergie baisse. 0xFFFFFFFF et plus de 1000 kWh = pas de valeur.
+- Branchement = transition **A → B/C/D** seulement : E, F (borne verrouillée par « charge
+  autorisée » à 0, défaut) et un CP illisible ne disent rien du câble.
+- `onSetValue` doit répondre en 5 s : la relecture d'état après une commande d'appareil tourne en
+  fond ; widgets et actions de scène (20 s) l'attendent.
+- Deux délais dépassés de suite ferment la connexion (lien à moitié ouvert) ; un bloc refusé
+  (exception 2/3) est redemandé au bout d'une heure.
+- Le SDK émet `connected` **à chaque reconnexion** à Gladys : même configuration → `hub.resync()`
+  (republication), jamais `start()`, qui fermerait la liaison Modbus. `lastConnectionStatus` n'est
+  retenu qu'une fois le statut accepté par Gladys.
